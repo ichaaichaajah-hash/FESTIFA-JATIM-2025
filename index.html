@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>CleanRadar — Prototype (Refactor)</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --accent:#38bdf8; --muted:#94a3b8;
+      --good:#10b981; --warn:#f59e0b; --bad:#ef4444;
+      --glass: rgba(255,255,255,0.03);
+      font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Arial;
+    }
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#061021 0%, #071126 100%);color:#e6eef8}
+    .app{max-width:1200px;margin:24px auto;padding:20px;border-radius:12px;background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02));box-shadow:0 6px 30px rgba(2,6,23,0.6)}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+    header h1{margin:0;font-size:20px;letter-spacing:0.2px}
+    header p{margin:0;color:var(--muted)}
+
+    .layout{display:grid;grid-template-columns:380px 1fr;gap:18px}
+
+    /* left column - controls */
+    .card{background:var(--card);padding:14px;border-radius:10px}
+    .report-row{display:flex;gap:8px;margin-top:8px}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    select,input,textarea{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    button{cursor:pointer;padding:10px 12px;border-radius:8px;border:0;background:var(--accent);color:#042034;font-weight:600}
+    .small{padding:8px 10px;font-size:13px}
+    .muted{color:var(--muted);font-size:13px}
+
+    .zones-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+    .zone{padding:10px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));display:flex;flex-direction:column;align-items:flex-start;gap:8px;border:1px solid rgba(255,255,255,0.02)}
+    .zone .title{font-weight:700}
+    .status-badge{padding:6px 8px;border-radius:999px;font-size:13px;color:#001827}
+
+    .legend{display:flex;gap:8px;align-items:center;margin-top:10px}
+    .legend .item{display:flex;gap:8px;align-items:center;font-size:13px}
+    .dot{width:12px;height:12px;border-radius:50%}
+
+    /* right column - map + analytics */
+    .map-anal{display:grid;grid-template-rows:340px 1fr;gap:12px}
+    .map{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:14px;border-radius:10px}
+    .map-grid{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);gap:8px}
+    .map-cell{background:var(--glass);border-radius:8px;padding:10px;display:flex;flex-direction:column;justify-content:space-between;height:96px}
+    .map-cell .zone-name{font-weight:700}
+    .map-cell .meta{font-size:12px;color:var(--muted)}
+
+    .analytics{display:grid;grid-template-columns:1fr 360px;gap:12px}
+    .chart-card{background:var(--card);padding:12px;border-radius:10px}
+
+    canvas{width:100%;height:200px;background:transparent;border-radius:8px}
+
+    footer{margin-top:14px;color:var(--muted);font-size:13px}
+
+    /* modal + toast styles */
+    #reportModal{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);align-items:center;justify-content:center;z-index:1200}
+    .modal-card{background:white;color:#042034;width:92%;max-width:720px;border-radius:10px;padding:16px;max-height:80vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,0.6)}
+    .modal-item{border:1px solid #e6e8eb;border-radius:8px;padding:10px;background:#fff;margin-bottom:10px}
+    .modal-meta{color:#6b7280;font-size:13px}
+    .btn-handle{padding:6px 10px;background:#10b981;color:#042034;border-radius:6px;border:0;cursor:pointer;font-weight:600}
+
+    #toastContainer{position:fixed;top:18px;right:18px;z-index:1300;display:flex;flex-direction:column;gap:8px}
+    .toast{padding:10px 12px;border-radius:8px;color:white;display:flex;gap:8px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,0.4)}
+    .toast.success{background:#064e3b}
+    .toast.warn{background:#7a4300}
+    .toast.error{background:#7f1d1d}
+
+    @media (max-width:980px){
+      .layout{grid-template-columns:1fr}.map-anal{grid-template-rows:auto auto}.analytics{grid-template-columns:1fr}.map-grid{grid-template-columns:repeat(3,1fr)}
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1 id="appTitle">Analisis kebersihan sekolah</h1>
+        <p class="muted">HTML • CSS • JavaScript murni — tanpa backend. Simulasi data & analitik sederhana.</p>
+      </div>
+      <div class="muted">Versi demo • Simpanan lokal browser</div>
+    </header>
+
+    <div class="layout">
+      <!-- LEFT: Controls -->
+      <div>
+        <div class="card">
+          <label for="zoneSelect">Pilih Zona</label>
+          <select id="zoneSelect"></select>
+
+          <label class="muted" style="margin-top:8px">Tingkat</label>
+          <div class="report-row">
+            <button id="reportClean" class="small">Bersih</button>
+            <button id="reportWarn" class="small">Perlu Perhatian</button>
+            <button id="reportDirty" class="small">Kotor</button>
+          </div>
+
+          <label style="margin-top:10px">Catatan (opsional)</label>
+          <input id="note" placeholder="Misal: banyak plastik di meja" />
+
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <button id="submitReport">Kirim Laporan</button>
+            <button id="simulate" class="small" style="background:transparent;color:var(--accent);border:1px solid rgba(255,255,255,0.03)">Simulate Random Day</button>
+          </div>
+
+          <button id="viewReports" class="small" style="margin-top:10px;background:var(--accent);color:#042034;width:100%">Lihat Laporan</button>
+
+          <div style="margin-top:12px">
+            <label class="muted">Filter Tanggal</label>
+            <input type="date" id="filterDate" />
+            <div style="margin-top:8px" class="muted">Klik tanggal untuk melihat laporan pada hari tersebut (demo).</div>
+          </div>
+
+          <div style="margin-top:12px" class="muted">Legenda</div>
+          <div class="legend">
+            <div class="item"><span class="dot" style="background:var(--good)"></span> Bersih</div>
+            <div class="item"><span class="dot" style="background:var(--warn)"></span> Perlu Perhatian</div>
+            <div class="item"><span class="dot" style="background:var(--bad)"></span> Kotor</div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <h3 style="margin:0 0 8px 0">Zona Sekolah</h3>
+          <div class="zones-grid" id="zonesList"></div>
+        </div>
+      </div>
+
+      <!-- RIGHT: Map + Analytics -->
+      <div class="map-anal">
+        <div class="map card">
+          <h3 style="margin:0 0 10px 0">Peta Kebersihan Sekolah</h3>
+          <div class="map-grid" id="mapGrid"></div>
+        </div>
+
+        <div class="analytics">
+          <div class="chart-card">
+            <h4 style="margin:0 0 8px 0">Ringkasan</h4>
+            <div style="display:flex;gap:12px;align-items:center">
+              <div style="flex:1">
+                <div class="muted">Total laporan</div>
+                <div id="totalReports" style="font-size:22px;font-weight:700">0</div>
+                <div style="margin-top:6px" class="muted">Zona paling bermasalah:</div>
+                <div id="topZone" style="font-weight:700">-</div>
+              </div>
+              <div style="width:220px">
+                <canvas id="barChart" width="220" height="140"></canvas>
+              </div>
+            </div>
+
+            <hr style="border:none;border-top:1px solid rgba(255,255,255,0.03);margin:12px 0" />
+
+            <h4 style="margin:0 0 8px 0">Tren 7 Hari</h4>
+            <canvas id="lineChart" width="800" height="180"></canvas>
+
+          </div>
+
+          <div class="chart-card">
+            <h4 style="margin:0 0 8px 0">Analitik Cepat</h4>
+            <div class="muted">Distribusi status</div>
+            <div style="display:flex;gap:8px;margin-top:10px;align-items:center">
+              <div style="flex:1">
+                <div class="muted">Bersih</div>
+                <div id="pctClean" style="font-size:18px;font-weight:700">0%</div>
+              </div>
+              <div style="flex:1">
+                <div class="muted">Perlu Perhatian</div>
+                <div id="pctWarn" style="font-size:18px;font-weight:700">0%</div>
+              </div>
+              <div style="flex:1">
+                <div class="muted">Kotor</div>
+                <div id="pctDirty" style="font-size:18px;font-weight:700">0%</div>
+              </div>
+            </div>
+
+            <hr style="border:none;border-top:1px solid rgba(255,255,255,0.03);margin:12px 0" />
+
+            <button id="resetData" class="small" style="background:transparent;color:#f87171;border:1px solid rgba(255,255,255,0.03)">Reset Demo Data</button>
+            <div style="margin-top:8px" class="muted">Data disimpan di browser. Untuk deployment, sambungkan ke server.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      Tip: gunakan tombol "Simulate Random Day" untuk melihat fitur analitik. Untuk pengembangan lebih lanjut saya bisa bantu memecah fitur jadi modul.
+    </footer>
+  </div>
+
+  <!-- Toast container -->
+  <div id="toastContainer"></div>
+
+  <!-- Modal Laporan (putih minimalis) -->
+  <div id="reportModal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <h2 id="modalTitle" style="margin:0;font-size:18px">Daftar Laporan</h2>
+        <button id="closeModalBtn" style="background:transparent;border:0;font-size:18px;cursor:pointer">✕</button>
+      </div>
+
+      <div style="margin-bottom:8px;color:#6b7280;font-size:13px">Laporan tersimpan berdasarkan tanggal. Gunakan tombol <strong>Sudah Ditangani</strong> untuk menandai tanpa menghapus.</div>
+
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
+        <input id="modalFilterZone" placeholder="Filter zona (ketik)" style="flex:1;padding:8px;border:1px solid #e5e7eb;border-radius:8px" />
+        <select id="modalFilterStatus" style="padding:8px;border:1px solid #e5e7eb;border-radius:8px">
+          <option value="all">Semua Status</option>
+          <option value="0">Bersih</option>
+          <option value="1">Perlu Perhatian</option>
+          <option value="2">Kotor</option>
+          <option value="handled">Sudah Ditangani</option>
+          <option value="unhandled">Belum Ditangani</option>
+        </select>
+      </div>
+
+      <div id="reportList"></div>
+    </div>
+  </div>
+
+<script>
+/* ===== Utility tanggal lokal (konsisten) ===== */
+function localISO(date = new Date()){
+  // return DD-MM-YYYY local (bukan UTC)
+  const d = date instanceof Date ? date : new Date(date);
+  const day = String(d.getDate()).padStart(2,'0');
+  const m = String(d.getMonth()+1).padStart(2,'0');
+  const y = d.getFullYear();
+  return `${day}-${m}-${y}`;
+}
+
+/* ===== Storage API (single source) ===== */
+const STORAGE_KEY = 'cleanRadar_reports';
+function loadReports(){ return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); }
+function saveReports(data){ localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
+
+/* ===== App data & zones ===== */
+const ZONES = [
+  'Kantin','Perpustakaan','Lab RPL','Lab DKV','Lapangan','Tata Usaha','Toilet Siswa','Ruang Guru','Musholla','Bengkel Listrik','Pos Satpam','Bengkel TKR'
+];
+let reports = loadReports(); // object keyed by localISO -> array of reports {zone,status,note,tstamp,handled?}
+
+/* ===== UI refs ===== */
+const zoneSelect = document.getElementById('zoneSelect');
+const zonesList = document.getElementById('zonesList');
+const mapGrid = document.getElementById('mapGrid');
+const filterDate = document.getElementById('filterDate');
+
+const barCanvas = document.getElementById('barChart');
+const lineCanvas = document.getElementById('lineChart');
+
+/* Toast helper */
+function showToast(msg, type='success'){
+  const container = document.getElementById('toastContainer');
+  const el = document.createElement('div'); el.className = 'toast ' + type; el.innerHTML = `<strong style="margin-right:6px">${type==='success'?'✔':type==='warn'?'⚠':'✖'}</strong><span>${msg}</span>`;
+  container.appendChild(el);
+  setTimeout(()=> {
+    el.style.opacity = '0';
+    setTimeout(()=> el.remove(), 300);
+  }, 3000);
+}
+
+/* ===== Populate zone select & zone list ===== */
+function populateZoneSelect(){
+  zoneSelect.innerHTML = '';
+  ZONES.forEach(z=>{
+    const opt = document.createElement('option'); opt.value = z; opt.textContent = z;
+    zoneSelect.appendChild(opt);
+  });
+}
+
+/* Ambil status paling baru untuk zone:
+   - Jika dateKey diberikan -> cari laporan untuk tanggal itu saja (ambil yang paling akhir di hari itu)
+   - Jika dateKey omitted/null -> cari most recent across all dates
+*/
+function getLatestForZone(zone, dateKey=null){
+  let latestT = 0, latest = null;
+  if(dateKey){
+    const arr = reports[dateKey] || [];
+    for(const r of arr){
+      if(r.zone === zone && r.tstamp > latestT){
+        latestT = r.tstamp; latest = r;
+      }
+    }
+    return latest;
+  }
+  // global search
+  for(const dk in reports){
+    const arr = reports[dk] || [];
+    for(const r of arr){
+      if(r.zone === zone && r.tstamp > latestT){
+        latestT = r.tstamp; latest = r;
+      }
+    }
+  }
+  return latest;
+}
+
+/* render zona sidebar (mengikuti filterDate bila ada) */
+function renderZonesList(){
+  zonesList.innerHTML = '';
+  const selectedDate = filterDate.value || null;
+  ZONES.forEach(z=>{
+    const latest = getLatestForZone(z, selectedDate);
+    const el = document.createElement('div'); el.className='zone';
+    const badge = document.createElement('div'); badge.className='status-badge';
+    if(!latest){ badge.textContent='-'; badge.style.background='rgba(255,255,255,0.02)'; badge.style.color='var(--muted)'; }
+    else if(latest.status===0){ badge.textContent='Bersih'; badge.style.background='var(--good)'; }
+    else if(latest.status===1){ badge.textContent='Perlu Perhatian'; badge.style.background='var(--warn)'; }
+    else { badge.textContent='Kotor'; badge.style.background='var(--bad)'; }
+    el.innerHTML = `<div class="title">${z}</div><div class="muted">Terakhir: ${latest ? new Date(latest.tstamp).toLocaleString() : '-'}</div>`;
+    el.appendChild(badge);
+    zonesList.appendChild(el);
+  });
+}
+
+/* render peta grid (mengikuti filterDate bila ada) */
+function renderMap(){
+  mapGrid.innerHTML = '';
+  const selectedDate = filterDate.value || null;
+  ZONES.forEach(z=>{
+    const latest = getLatestForZone(z, selectedDate);
+    const color = latest ? (latest.status===0?getComputedStyle(document.documentElement).getPropertyValue('--good') : latest.status===1?getComputedStyle(document.documentElement).getPropertyValue('--warn') : getComputedStyle(document.documentElement).getPropertyValue('--bad')) : 'rgba(255,255,255,0.02)';
+    const symbol = latest ? (latest.status===0?'✓': (latest.status===1?'!':'⚠')) : '?';
+    const cell = document.createElement('div'); cell.className='map-cell';
+    cell.innerHTML = `<div><div class="zone-name">${z}</div><div class="meta">${latest ? new Date(latest.tstamp).toLocaleString() : 'Belum dilaporkan'}</div></div><div style="display:flex;gap:8px;align-items:center"><div style="width:36px;height:36px;border-radius:8px;background:${color};display:flex;align-items:center;justify-content:center;font-weight:700;color:#001827">${symbol}</div></div>`;
+    mapGrid.appendChild(cell);
+  });
+}
+
+/* ===== Reporting logic ===== */
+let chosenStatus = 2; // default kotor
+document.getElementById('reportClean').addEventListener('click', ()=> setChosen(0, 'reportClean'));
+document.getElementById('reportWarn').addEventListener('click', ()=> setChosen(1, 'reportWarn'));
+document.getElementById('reportDirty').addEventListener('click', ()=> setChosen(2, 'reportDirty'));
+
+function setChosen(s, id){
+  chosenStatus = s;
+  // outline visual
+  ['reportClean','reportWarn','reportDirty'].forEach(i=> document.getElementById(i).style.outline = 'none');
+  document.getElementById(id).style.outline = '2px solid rgba(255,255,255,0.06)';
+}
+
+document.getElementById('submitReport').addEventListener('click', ()=>{
+  const z = zoneSelect.value;
+  const note = document.getElementById('note').value.trim();
+  // Important: use selected filter date if present, else today
+  const iso = filterDate.value || localISO();
+  if(!reports[iso]) reports[iso] = [];
+  reports[iso].push({ zone: z, status: chosenStatus, note: note, tstamp: Date.now(), handled: false });
+  saveReports(reports);
+  showToast('Laporan dikirim — terima kasih!', 'success');
+  updateAll();
+  document.getElementById('note').value = '';
+});
+
+/* ===== Filter date changes ===== */
+filterDate.addEventListener('change', updateAll);
+
+/* ===== Charts (simple drawing, responsive) ===== */
+function resizeCanvasToDisplaySize(canvas){
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.round(rect.width * dpr);
+  const h = Math.round(rect.height * dpr);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+}
+
+function drawBarChart(){
+  if(!barCanvas) return;
+  resizeCanvasToDisplaySize(barCanvas);
+  const ctx = barCanvas.getContext('2d');
+  ctx.clearRect(0,0,barCanvas.width,barCanvas.height);
+  const iso = filterDate.value || localISO();
+  const dayReports = reports[iso] || [];
+  // counts per zone
+  const counts = {};
+  ZONES.forEach(z=> counts[z]=0);
+  dayReports.forEach(r=> counts[r.zone] = (counts[r.zone]||0) + 1);
+  const top = Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,4);
+  const w = barCanvas.width, h = barCanvas.height, pad = 20;
+  const barW = (w - pad*2) / 4 - 12;
+  ctx.font = `${14 * (window.devicePixelRatio||1)}px sans-serif`;
+  top.forEach((t,i)=>{
+    const x = pad + i*(barW + 12);
+    const maxVal = Math.max(...top.map(x=>x[1]),1);
+    const bh = (t[1]/maxVal)*(h - 60);
+    let color = '#10b981'; if(t[1]>0) color = '#f59e0b'; if(t[1]>2) color = '#ef4444';
+    ctx.fillStyle = color;
+    ctx.fillRect(x, h - 30 - bh, barW, bh);
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.fillText(t[0], x, h - 8);
+    ctx.fillText(t[1]+'x', x, h - 36 - bh);
+  });
+}
+
+function drawLineChart(){
+  if(!lineCanvas) return;
+  resizeCanvasToDisplaySize(lineCanvas);
+  const ctx = lineCanvas.getContext('2d');
+  ctx.clearRect(0,0,lineCanvas.width,lineCanvas.height);
+  // last 7 days
+  const days = [];
+  for(let i=6;i>=0;i--){ const d = new Date(); d.setDate(d.getDate()-i); days.push(localISO(d)); }
+  const vals = days.map(d => (reports[d] || []).length);
+  const w = lineCanvas.width, h = lineCanvas.height, pad = 34;
+  // axes
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(pad,pad); ctx.lineTo(pad,h-pad); ctx.lineTo(w-pad,h-pad); ctx.stroke();
+  const maxV = Math.max(...vals,1);
+  // line
+  ctx.beginPath();
+  for(let i=0;i<vals.length;i++){
+    const x = pad + i * ((w - pad*2) / (vals.length - 1));
+    const y = h - pad - (vals[i]/maxV)*(h - pad*2);
+    if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  }
+  ctx.strokeStyle = 'rgba(56,189,248,0.95)'; ctx.lineWidth = 2; ctx.stroke();
+  // points & labels
+  ctx.fillStyle = 'rgba(56,189,248,0.95)'; ctx.font = `${12 * (window.devicePixelRatio||1)}px sans-serif`;
+  for(let i=0;i<vals.length;i++){
+    const x = pad + i * ((w - pad*2) / (vals.length - 1));
+    const y = h - pad - (vals[i]/maxV)*(h - pad*2);
+    ctx.beginPath(); ctx.arc(x,y,4,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillText(vals[i], x-8, y-10);
+    ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillText(days[i].slice(5), x-18, h-6);
+  }
+}
+
+/* ===== Summary & analytics ===== */
+function renderSummary(){
+  const iso = filterDate.value || localISO();
+  const dayReports = reports[iso] || [];
+  document.getElementById('totalReports').textContent = dayReports.length;
+  if(dayReports.length===0){
+    document.getElementById('topZone').textContent = '-';
+  } else {
+    const counts = {};
+    dayReports.forEach(r=> counts[r.zone] = (counts[r.zone]||0)+1);
+    const top = Object.entries(counts).sort((a,b)=>b[1]-a[1])[0];
+    document.getElementById('topZone').textContent = top ? `${top[0]} (${top[1]} laporan)` : '-';
+  }
+  const stat = [0,0,0];
+  dayReports.forEach(r=> stat[r.status]++);
+  const total = dayReports.length || 1;
+  document.getElementById('pctClean').textContent = Math.round((stat[0]/total)*100) + '%';
+  document.getElementById('pctWarn').textContent = Math.round((stat[1]/total)*100) + '%';
+  document.getElementById('pctDirty').textContent = Math.round((stat[2]/total)*100) + '%';
+}
+
+/* ===== Utilities: simulate & reset ===== */
+document.getElementById('simulate').addEventListener('click', ()=>{
+  // create consistent simulated data using localISO keys
+  const base = {};
+  // today
+  const today = localISO();
+  base[today] = [];
+  const rndCount = 8 + Math.floor(Math.random()*15);
+  for(let i=0;i<rndCount;i++){
+    base[today].push({ zone: ZONES[Math.floor(Math.random()*ZONES.length)], status: Math.floor(Math.random()*3), note: 'demo', tstamp: Date.now() - Math.floor(Math.random()*10000000), handled: Math.random()<0.2 });
+  }
+  // last 6 days
+  for(let d=1; d<7; d++){
+    const dt = new Date(); dt.setDate(dt.getDate()-d);
+    const key = localISO(dt);
+    base[key] = [];
+    const c = Math.floor(Math.random()*8);
+    for(let i=0;i<c;i++) base[key].push({ zone: ZONES[Math.floor(Math.random()*ZONES.length)], status: Math.floor(Math.random()*3), note:'sim', tstamp: Date.now() - d*86400000, handled: Math.random()<0.2 });
+  }
+  reports = base;
+  saveReports(reports);
+  showToast('Data demo terisi', 'success');
+  updateAll();
+});
+
+document.getElementById('resetData').addEventListener('click', ()=>{
+  if(confirm('Reset semua data demo di browser?')){
+    reports = {};
+    saveReports(reports);
+    showToast('Data demo direset', 'success');
+    updateAll();
+  }
+});
+
+/* ===== Modal: view reports & handle ===== */
+const viewBtn = document.getElementById('viewReports');
+const reportModalEl = document.getElementById('reportModal');
+const closeModalBtn = document.getElementById('closeModalBtn');
+const reportListEl = document.getElementById('reportList');
+const modalFilterZone = document.getElementById('modalFilterZone');
+const modalFilterStatus = document.getElementById('modalFilterStatus');
+
+viewBtn.addEventListener('click', openReportModal);
+closeModalBtn.addEventListener('click', closeReportModal);
+reportModalEl.addEventListener('click', (e)=>{ if(e.target === reportModalEl) closeReportModal(); });
+modalFilterZone.addEventListener('input', renderReports);
+modalFilterStatus.addEventListener('change', renderReports);
+
+function openReportModal(){
+  reportModalEl.style.display = 'flex';
+  renderReports();
+}
+function closeReportModal(){
+  reportModalEl.style.display = 'none';
+}
+
+function renderReports(){
+  reportListEl.innerHTML = '';
+  const data = loadReports();
+  const zoneFilter = modalFilterZone.value.trim().toLowerCase();
+  const statusFilter = modalFilterStatus.value;
+  // If a date is selected in filterDate, modal shows that date only; otherwise show all dates
+  const selectedDate = filterDate.value || null;
+  const dates = selectedDate ? [selectedDate] : Object.keys(data).sort((a,b)=> b.localeCompare(a)); // newest first if all
+
+  if(dates.length===0){
+    reportListEl.innerHTML = '<div class="modal-meta">Tidak ada laporan.</div>';
+    return;
+  }
+
+  dates.forEach(dateKey=>{
+    const dayHeader = document.createElement('h4'); dayHeader.textContent = dateKey; dayHeader.style.margin='8px 0';
+    reportListEl.appendChild(dayHeader);
+
+    (data[dateKey] || []).forEach((r, idx)=>{
+      // apply filters
+      if(zoneFilter && !r.zone.toLowerCase().includes(zoneFilter)) return;
+      if(statusFilter !== 'all'){
+        if(statusFilter === 'handled' && !r.handled) return;
+        if(statusFilter === 'unhandled' && r.handled) return;
+        if(['0','1','2'].includes(statusFilter) && String(r.status) !== statusFilter) return;
+      }
+
+      const item = document.createElement('div'); item.className='modal-item';
+      const statusText = r.status===0? 'Bersih' : r.status===1? 'Perlu Perhatian' : 'Kotor';
+      const color = r.status===0? '#10b981' : r.status===1? '#f59e0b' : '#ef4444';
+      item.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+          <div>
+            <div style="font-weight:700">${r.zone} <span class="modal-meta">— ${new Date(r.tstamp).toLocaleTimeString()}</span></div>
+            <div class="modal-meta">${r.note || '-'}</div>
+          </div>
+          <div style="text-align:right">
+            <div style="margin-bottom:8px"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${color};margin-right:8px;vertical-align:middle"></span><strong>${statusText}</strong></div>
+            ${r.handled ? '<div style="display:inline-block;padding:4px 8px;background:#d1fae5;color:#064e3b;border-radius:999px;font-size:13px">✔ Sudah Ditangani</div>' : ''}
+          </div>
+        </div>
+      `;
+
+      const btnRow = document.createElement('div'); btnRow.style.marginTop = '8px';
+      if(!r.handled){
+        const doneBtn = document.createElement('button'); doneBtn.className = 'btn-handle'; doneBtn.textContent = 'Sudah Ditangani';
+        doneBtn.addEventListener('click', ()=>{
+          const all = loadReports();
+          if(all[dateKey] && all[dateKey][idx]){
+            all[dateKey][idx].handled = true;
+            saveReports(all);
+            reports = all;
+            showToast('Laporan ditandai sudah ditangani', 'success');
+            renderReports();
+            updateAll();
+          } else {
+            showToast('Gagal memperbarui laporan', 'error');
+          }
+        });
+        btnRow.appendChild(doneBtn);
+      }
+      item.appendChild(btnRow);
+      reportListEl.appendChild(item);
+    });
+  });
+}
+
+/* ===== Summary of entire dataset (optional) ===== */
+function getAllCounts(){
+  const totals = { clean:0, warn:0, dirty:0, handled:0, unhandled:0 };
+  for(const d in reports){
+    (reports[d]||[]).forEach(r=>{
+      if(r.status===0) totals.clean++;
+      else if(r.status===1) totals.warn++;
+      else totals.dirty++;
+      if(r.handled) totals.handled++; else totals.unhandled++;
+    });
+  }
+  return totals;
+}
+
+/* ===== updateAll ===== */
+function updateAll(){
+  // ensure latest reports loaded
+  reports = loadReports();
+  populateZoneSelect();
+  renderZonesList();
+  renderMap();
+  renderSummary();
+  drawBarChart();
+  drawLineChart();
+  // update modal list if open
+  if(reportModalEl.style.display === 'flex') renderReports();
+}
+
+/* ===== init ===== */
+(function init(){
+  // set filterDate default to today (local)
+  filterDate.value = localISO();
+  populateZoneSelect();
+  // if storage empty, create empty object
+  if(!Object.keys(reports).length) { reports = {}; saveReports(reports); }
+  updateAll();
+})();
+
+/* ensure charts resize on window */
+window.addEventListener('resize', ()=>{ drawBarChart(); drawLineChart(); });
+
+</script>
+</body>
+</html>
